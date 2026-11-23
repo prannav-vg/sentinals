@@ -1,0 +1,17 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Model weights (auto-downloaded)
+*.pt
+
+# Outputs and private data
+data/
+samples/
+*.mp4
+*.mov
+*.avi
+
+# Secrets (needed from Week 2)
+.envgit init
