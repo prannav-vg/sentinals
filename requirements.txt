@@ -1,5 +1,11 @@
-ultralytics>=8.3.0      # YOLO + built-in ByteTrack (note: AGPL-3.0 license)
+ultralytics>=8.3.0      # YOLO + ByteTrack (AGPL-3.0)
 opencv-python>=4.9
 numpy>=1.26
 pyyaml>=6.0
-lap>=0.5.12             # needed by ByteTrack
+lap>=0.5.12
+# ---- Week 2 ----
+python-dotenv>=1.0      # loads secrets from .env
+requests>=2.31          # HTTP calls to Telegram
+google-genai>=1.0       # Gemini vision-language model
+sqlalchemy>=2.0         # database ORM
+pandas>=2.0             # analysis/report

@@ -14,4 +14,4 @@ samples/
 *.avi
 
 # Secrets (needed from Week 2)
-.envgit init
+.env

@@ -14,6 +14,8 @@ from app.motion import MotionGate
 from app.rules import RuleEngine
 from app.stream import VideoStream
 from app.zones import load_zones
+from app.db import init_db
+from app.worker import AlertWorker
 
 
 def parse_source(s):
@@ -38,6 +40,19 @@ def main():
     zones = load_zones(cfg["zones"])
     rules = RuleEngine(cfg["rules"], zones, cam["id"], cfg.get("home_mode", "away"))
     sink = EventSink(**cfg["events"], fps=cam["process_fps"])
+
+    # ---- Week 2: database + background alert worker ----
+    init_db()
+    acfg = cfg.get("alerts", {})
+    notifier = explainer = None
+    if acfg.get("telegram", True):
+        from app.notifier import TelegramNotifier
+        notifier = TelegramNotifier()
+    if acfg.get("genai", True):
+        from app.explainer import GeminiExplainer
+        explainer = GeminiExplainer(place=acfg.get("place", "home"))
+    worker = AlertWorker(notifier, explainer, acfg)
+    print(f"[sentinel] telegram={'on' if notifier else 'off'}  genai={'on' if explainer else 'off'}")
 
     interval = 1.0 / cam["process_fps"]
     stats = {"frames": 0, "yolo": 0, "events": 0, "t0": time.time(), "infer_ms": 0.0}
@@ -79,7 +94,8 @@ def main():
                 cv2.circle(vis, tuple(map(int, tr.foot_point)), 4, (255, 0, 255), -1)
 
             for ev in events:
-                sink.save(ev, vis)
+                record = sink.save(ev, vis)
+                worker.submit(record)          # instant: slow work happens in the worker thread
                 stats["events"] += 1
 
             if show:
@@ -93,6 +109,8 @@ def main():
             time.sleep(max(0, interval - (time.time() - loop_start)))
     finally:
         stream.stop()
+        print("[sentinel] finishing queued alerts...")
+        worker.stop()
         cv2.destroyAllWindows()
         dur = time.time() - stats["t0"]
         print("\n===== run summary =====")
