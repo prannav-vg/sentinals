@@ -5,6 +5,7 @@ Key ideas:
 - Grounding: the prompt includes what the detector measured, so the model reasons
   from facts instead of guessing.
 - Structured output: we force JSON so code can read the answer reliably.
+- Reliability: a hard timeout per call + a fallback model when the main one is overloaded.
 """
 import json
 import time
@@ -37,15 +38,33 @@ Reply ONLY with JSON:
 
 
 class GeminiExplainer:
-    def __init__(self, model=None, place="home"):
-        self.client = genai.Client(api_key=env("GEMINI_API_KEY", required=True))
-        self.model = model or env("GEMINI_MODEL", "gemini-2.5-flash")
+    def __init__(self, model=None, place="home", timeout_s=25):
+        self.client = genai.Client(api_key=env("GEMINI_API_KEY", required=True),
+                                   http_options=types.HttpOptions(timeout=int(timeout_s * 1000)))
+        main = model or env("GEMINI_MODEL", "gemini-2.5-flash")
+        backup = env("GEMINI_FALLBACK_MODEL", "gemini-2.5-flash-lite")
+        self.models = [m for m in (main, backup) if m]          # try in this order
         self.place = place
 
     @staticmethod
     def _image(path):
         with open(path, "rb") as f:
             return types.Part.from_bytes(data=f.read(), mime_type="image/jpeg")
+
+    def _config(self, use_thinking_off=True):
+        kw = dict(response_mime_type="application/json", temperature=0.2)
+        if use_thinking_off:
+            kw["thinking_config"] = types.ThinkingConfig(thinking_budget=0)   # no "thinking" → faster
+        return types.GenerateContentConfig(**kw)
+
+    def _call(self, model, parts):
+        try:
+            return self.client.models.generate_content(model=model, contents=parts, config=self._config(True))
+        except Exception as e:
+            msg = str(e).lower()
+            if "thinking" in msg or "invalid_argument" in msg:   # model doesn't accept the setting                    # model doesn't support the setting
+                return self.client.models.generate_content(model=model, contents=parts, config=self._config(False))
+            raise
 
     def explain(self, row):
         prompt = PROMPT.format(place=self.place, rule=row.rule, zone=row.zone or "none",
@@ -55,10 +74,16 @@ class GeminiExplainer:
             parts.append(self._image(row.strip_path))
         parts += [self._image(row.snapshot_path), prompt]
 
-        t0 = time.time()
-        resp = self.client.models.generate_content(
-            model=self.model, contents=parts,
-            config=types.GenerateContentConfig(response_mime_type="application/json", temperature=0.2))
+        t0, last_err = time.time(), None
+        for model in self.models:                                # main model, then fallback
+            try:
+                resp = self._call(model, parts)
+                break
+            except Exception as e:
+                last_err = e
+                print(f"[ai] {model} failed: {str(e)[:90]}")
+        else:
+            raise RuntimeError(f"all models failed: {last_err}")
         latency = time.time() - t0
 
         data = json.loads(resp.text)
@@ -71,4 +96,5 @@ class GeminiExplainer:
             "action": str(data.get("action", ""))[:200],
             "latency": latency,
             "tokens": tokens,
+            "model": model,
         }

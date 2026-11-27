@@ -51,8 +51,10 @@ display:
 # ---- Paste this at the END of your config.yaml (keep your existing zones!) ----
 alerts:
   telegram: true              # send phone alerts
-  genai: false                 # ask Gemini for an explanation + second opinion
+  genai: true                 # ask Gemini for an explanation + second opinion
   ai_filter: true             # let the AI downgrade LOW/MEDIUM events it judges normal
   min_alert_severity: MEDIUM  # LOW events are saved but not sent to the phone
   place: home                 # home | shop | bank  (changes the AI's context)
   retries: 3
+  ai_budget_seconds: 12     # max wait for the AI on MEDIUM/LOW events
+  workers: 3                # alerts handled in parallel

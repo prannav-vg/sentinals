@@ -19,6 +19,15 @@ class TelegramNotifier:
                           data={"chat_id": self.chat_id, "text": text, "parse_mode": "HTML"}, timeout=15)
         r.raise_for_status()
 
+    def send_followup(self, row):
+        """Second message for HIGH alerts: the AI explanation, sent after the instant photo alert."""
+        e = html.escape
+        verdict = "⚠️ AI agrees: suspicious" if row.ai_suspicious else "✅ AI thinks this may be normal"
+        text = (f"🤖 <b>AI review</b> of the {e(row.rule.replace('_', ' '))} alert "
+                f"({row.created_at:%H:%M:%S})\n{verdict} ({e(row.ai_severity or '')})\n\n"
+                f"<i>{e(row.ai_summary or '')}</i>\n👉 {e(row.ai_action or '')}")
+        self.send_text(text)
+
     def send_alert(self, row):
         sev = row.final_severity or row.severity
         e = html.escape
