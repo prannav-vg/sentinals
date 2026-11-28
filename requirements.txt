@@ -9,3 +9,8 @@ requests>=2.31          # HTTP calls to Telegram
 google-genai>=1.0       # Gemini vision-language model
 sqlalchemy>=2.0         # database ORM
 pandas>=2.0             # analysis/report
+# ---- Week 3 ----
+fastapi>=0.110          # REST API framework
+uvicorn[standard]>=0.29 # server that runs the API
+pyjwt>=2.8              # login tokens
+python-multipart>=0.0.9 # login form parsing

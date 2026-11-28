@@ -86,6 +86,9 @@ class AlertWorker:
                        reasons=json.dumps(rec["reasons"]), snapshot_path=rec["snapshot"],
                        strip_path=rec.get("strip"))
         row.final_severity = row.severity
+        with Session() as s:                   # save first → the row gets an id (used by feedback buttons)
+            s.add(row)
+            s.commit()
 
         # start the AI call in the background right away (it runs while we decide)
         future = self._ai_pool.submit(self.explainer.explain, row) if self.explainer else None
@@ -130,8 +133,8 @@ class AlertWorker:
                 except Exception as e:
                     row.error = (row.error or "") + f" telegram: {e}"
 
-        with Session() as s:
-            s.add(row)
+        with Session() as s:                   # save AI + alert results
+            s.merge(row)
             s.commit()
 
     def stop(self, timeout=90):

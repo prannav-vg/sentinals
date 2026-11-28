@@ -3,6 +3,8 @@
 Run:  python -m app.main --config config.yaml   [--source samples/test.mp4] [--no-window]
 """
 import argparse
+import json
+import os
 import time
 
 import cv2
@@ -20,6 +22,29 @@ from app.worker import AlertWorker
 
 def parse_source(s):
     return int(s) if isinstance(s, str) and s.isdigit() else s
+
+
+LIVE_PATH = "data/live.jpg"          # latest annotated frame, read by the API's /live stream
+RUNTIME_PATH = "data/runtime.json"   # settings changed from the dashboard (e.g. home mode)
+
+
+def write_live(frame):
+    """Atomic write: save to a temp file, then rename, so the API never reads half a JPEG.
+    On Windows the rename fails if the API is reading the file at that moment → skip this frame."""
+    tmp = LIVE_PATH + ".tmp.jpg"
+    cv2.imwrite(tmp, frame, [cv2.IMWRITE_JPEG_QUALITY, 70])
+    try:
+        os.replace(tmp, LIVE_PATH)
+    except PermissionError:
+        pass   # file busy (API streaming it, or OneDrive syncing): the next frame comes in 0.25 s
+
+
+def read_runtime():
+    try:
+        with open(RUNTIME_PATH) as f:
+            return json.load(f)
+    except (FileNotFoundError, json.JSONDecodeError):
+        return {}
 
 
 def main():
@@ -54,6 +79,8 @@ def main():
     worker = AlertWorker(notifier, explainer, acfg)
     print(f"[sentinel] telegram={'on' if notifier else 'off'}  genai={'on' if explainer else 'off'}")
 
+    os.makedirs("data", exist_ok=True)
+    last_live = last_runtime = 0.0
     interval = 1.0 / cam["process_fps"]
     stats = {"frames": 0, "yolo": 0, "events": 0, "t0": time.time(), "infer_ms": 0.0}
     print(f"[sentinel] camera={cam['id']} source={source}  (q to quit)")
@@ -92,6 +119,17 @@ def main():
                 cv2.putText(vis, f"id{tr.track_id} {rules.dwell_of(tr.track_id):.0f}s",
                             (x1, y1 - 6), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 255, 0), 1)
                 cv2.circle(vis, tuple(map(int, tr.foot_point)), 4, (255, 0, 255), -1)
+
+            now = time.time()
+            if now - last_live > 0.25:                       # ~4 fps to the dashboard
+                write_live(vis)
+                last_live = now
+            if now - last_runtime > 3:                       # pick up dashboard settings
+                mode = read_runtime().get("home_mode")
+                if mode in ("home", "away", "night") and mode != rules.home_mode:
+                    print(f"[sentinel] home mode → {mode}")
+                    rules.home_mode = mode
+                last_runtime = now
 
             for ev in events:
                 record = sink.save(ev, vis)

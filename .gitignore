@@ -15,3 +15,5 @@ samples/
 
 # Secrets (needed from Week 2)
 .env
+frontend/node_modules/
+frontend/dist/

@@ -1,5 +1,6 @@
 """Telegram alerts via the Bot HTTP API (a REST API: we just send HTTP requests)."""
 import html
+import json
 
 import requests
 
@@ -42,8 +43,14 @@ class TelegramNotifier:
         if row.ai_action:
             lines.append(f"👉 {e(row.ai_action)}")
         caption = "\n".join(lines)[:1024]          # Telegram caption limit
+        buttons = {"inline_keyboard": [[
+            {"text": "✅ Correct", "callback_data": f"fb:{row.id}:correct"},
+            {"text": "❌ False alarm", "callback_data": f"fb:{row.id}:false_alarm"},
+        ]]} if row.id else None
+        data = {"chat_id": self.chat_id, "caption": caption, "parse_mode": "HTML"}
+        if buttons:
+            data["reply_markup"] = json.dumps(buttons)
         with open(row.snapshot_path, "rb") as photo:
-            r = requests.post(f"{self.base}/sendPhoto",
-                              data={"chat_id": self.chat_id, "caption": caption, "parse_mode": "HTML"},
+            r = requests.post(f"{self.base}/sendPhoto", data=data,
                               files={"photo": photo}, timeout=30)
         r.raise_for_status()

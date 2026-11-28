@@ -46,12 +46,29 @@ class EventRow(Base):
     alert_delay_s: Mapped[float | None] = mapped_column(Float, nullable=True)  # event → phone
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
 
+    # --- Week 3: human feedback (training labels for later ML) ---
+    feedback: Mapped[str | None] = mapped_column(String(16), nullable=True)   # "correct" | "false_alarm"
+    feedback_source: Mapped[str | None] = mapped_column(String(16), nullable=True)  # "web" | "telegram"
+    feedback_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
 
 engine = create_engine(env("DATABASE_URL", "sqlite:///data/sentinel.db"))
 Session = sessionmaker(engine, expire_on_commit=False)
 
 
+NEW_COLUMNS = {"feedback": "VARCHAR(16)", "feedback_source": "VARCHAR(16)", "feedback_at": "DATETIME"}
+
+
 def init_db():
+    """Create the table if missing, and add new columns to an existing Week 2 database
+    (a tiny hand-written 'migration'; real projects use Alembic for this)."""
     import os
+    from sqlalchemy import inspect, text
     os.makedirs("data", exist_ok=True)
-    Base.metadata.create_all(engine)   # creates the table if it doesn't exist
+    Base.metadata.create_all(engine)
+    existing = {c["name"] for c in inspect(engine).get_columns("events")}
+    with engine.begin() as conn:
+        for name, sqltype in NEW_COLUMNS.items():
+            if name not in existing:
+                conn.execute(text(f"ALTER TABLE events ADD COLUMN {name} {sqltype}"))
+                print(f"[db] added column {name}")

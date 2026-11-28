@@ -62,7 +62,7 @@ class GeminiExplainer:
             return self.client.models.generate_content(model=model, contents=parts, config=self._config(True))
         except Exception as e:
             msg = str(e).lower()
-            if "thinking" in msg or "invalid_argument" in msg:   # model doesn't accept the setting                    # model doesn't support the setting
+            if "thinking" in msg or "invalid_argument" in msg:   # model doesn't accept the setting
                 return self.client.models.generate_content(model=model, contents=parts, config=self._config(False))
             raise
 
