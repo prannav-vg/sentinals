@@ -1,0 +1,11 @@
+# keep the image small and secrets out of it
+.venv
+.git
+.env
+data
+samples
+frontend
+__pycache__
+*.pyc
+*.mp4
+*.mov

@@ -1,0 +1,36 @@
+# Start everything:   docker compose up --build
+# Stop everything:    docker compose down
+services:
+  api:
+    build: .
+    env_file: .env
+    environment:
+      - CORS_ORIGINS=http://localhost:3000,http://localhost:5173
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data:/app/data          # database, snapshots, live frame shared with the pipeline
+    restart: unless-stopped
+
+  pipeline:
+    build: .
+    env_file: .env
+    command: ["python", "-m", "app.main", "--source", "samples/test.mp4", "--no-window"]
+    volumes:
+      - ./data:/app/data
+      - ./samples:/app/samples:ro  # your test videos (read-only)
+      - ./config.yaml:/app/config.yaml:ro
+    depends_on:
+      - api
+    restart: "no"                  # a video file ends → container stops (camera streams keep running)
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: http://localhost:8000
+    ports:
+      - "3000:80"
+    depends_on:
+      - api
+    restart: unless-stopped
